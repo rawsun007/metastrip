@@ -593,6 +593,19 @@ async function parsePdf(u8, name = "doc.pdf") {
 }
 
 {
+  // /ID is a pair, and a file saved twice has a pair per trailer
+  const pdf = F.appendPdfUpdate(F.makePdf({ xmp: false }), { info: "/Title (Quarterly figures)" });
+  const meta = await parsePdf(pdf);
+  eq("pdf id: both halves of both trailers", meta.fields.find((f) => f.label === "File identifier").edits.length, 4);
+  const result = await call("stripPdfFile(__file, allPdfEdits(__meta))", { __file: asFile(pdf, "doc.pdf", "application/pdf"), __meta: meta });
+  const text = latin1(new Uint8Array(await result.blob.arrayBuffer()));
+  check("pdf id: original hash gone", !/0123456789abcdef/i.test(text));
+  check("pdf id: per-save hash gone", !/fedcba9876543210/i.test(text));
+  eq("pdf id: every /ID still a pair of hex strings", (text.match(/\/ID \[<0+> <0+>\]/g) || []).length, 2);
+  eq("pdf id: cleaned file reports no identifier", valueOf(await parsePdf(new Uint8Array(await result.blob.arrayBuffer())), "File identifier"), undefined);
+}
+
+{
   // UTF-16 and hex-encoded strings are the normal case for non-ASCII titles
   const pdf = F.makePdf({ hexTitle: true, title: "Björk résumé" });
   const meta = await parsePdf(pdf);

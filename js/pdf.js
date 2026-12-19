@@ -240,15 +240,27 @@ function firstXmlValue(packet, tags) {
 }
 
 /* The trailer's /ID is a pair of hashes that follows a document through every
-   save. Two files carrying the same first half came from the same original. */
+   save. Two files carrying the same first half came from the same original.
+   The second half changes on each save, and an incrementally saved file has
+   one trailer (or xref stream) per save, so both halves of every copy are
+   cleared, not just the first one found. */
 function readFileIdentifier(text, result) {
-  const match = /\/ID\s*\[\s*<([0-9a-fA-F]{16,})>/.exec(text);
-  if (!match) return;
+  const edits = [];
+  let first = null;
+  for (const match of text.matchAll(/\/ID\s*\[\s*<([0-9a-fA-F]*)>\s*<([0-9a-fA-F]*)>\s*\]/g)) {
+    first = first || match[1];
+    const open1 = match.index + match[0].indexOf("<") + 1;
+    const open2 = match.index + match[0].lastIndexOf("<") + 1;
+    edits.push({ kind: "hexZero", start: open1, end: open1 + match[1].length });
+    edits.push({ kind: "hexZero", start: open2, end: open2 + match[2].length });
+  }
+  // already blank, from an earlier clean: nothing left to report
+  if (edits.every((e) => /^0*$/.test(text.slice(e.start, e.end)))) return;
   result.fields.push({
     label: "File identifier",
-    value: `${match[1].slice(0, 16).toLowerCase()}…, follows this document through every save`,
+    value: `${first.slice(0, 16).toLowerCase()}…, follows this document through every save`,
     risk: "identity",
-    edits: [{ kind: "hexZero", start: match.index + match[0].indexOf("<") + 1, end: match.index + match[0].length - 1 }],
+    edits,
   });
 }
 
