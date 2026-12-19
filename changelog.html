@@ -60,6 +60,24 @@
 
       <section class="changelog__entry">
         <div class="changelog__date">
+          <span class="changelog__date-text">2026-12-19</span>
+          <span class="changelog__badge changelog__badge--release">RELEASE</span>
+          <span class="changelog__version">v1.2.4</span>
+        </div>
+        <h2>Files that said clean and were not</h2>
+        <p>Someone tested MetaStrip against files real software writes (iPhone and Mac HEIC photos, ffmpeg video, PDFs saved more than once) and found places where a card said CLEAN while a standard tool could still read the metadata. Every one is fixed, and each fix has a test built the way the real file is laid out.</p>
+        <ul>
+          <li><strong>HEIC works on the live site again.</strong> The site's security policy blocked the converter that previews HEIC photos and turns them into clean JPEGs, so the preview never appeared and the button stayed on "Stripping…". Nothing showed up when it ran locally, because only the live site sends that policy.</li>
+          <li><strong>Apple HEIC photos show their location.</strong> The reader stopped at an earlier header that happens to start with the same bytes as the real EXIF data, so iPhone and Mac photos with GPS looked clean and folder mode skipped them.</li>
+          <li><strong>MP4 recording times are gone from every track.</strong> The movie's own timestamp was cleared, but each audio and video track keeps two more copies, and ffprobe still printed them. One Recorded checkbox now covers all of them.</li>
+          <li><strong>Stripping only the GPS from a WebM no longer breaks it.</strong> That edit wrote an MP4 structure into a Matroska file. A full strip hid the problem; the selective one did not.</li>
+          <li><strong>PDFs saved more than once are fully cleaned.</strong> Each save adds a new copy of the title and author, and an unchanged value was only cleared in the oldest copy, which is not the one readers show. Both halves of every file identifier are cleared now, not just the first. When the title and author are packed into a compressed section that can't be edited in place, the link to it is removed, so no reader can find them.</li>
+          <li><strong>The redaction receipt shows two different hashes.</strong> It hashed the redacted picture as both the before and the after.</li>
+        </ul>
+      </section>
+
+      <section class="changelog__entry">
+        <div class="changelog__date">
           <span class="changelog__date-text">2026-09-28</span>
           <span class="changelog__badge changelog__badge--release">RELEASE</span>
           <span class="changelog__version">v1.2.3</span>
