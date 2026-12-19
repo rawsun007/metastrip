@@ -20,7 +20,7 @@ hard reload when scripts change.
 node tests/run.mjs
 ```
 
-251 checks, no dependencies. The parsers and strippers are loaded into a VM
+Just over 300 checks, no dependencies. The parsers and strippers are loaded into a VM
 context with the few browser globals they touch, and every test file is
 assembled byte by byte in `tests/fixtures.mjs` — there are no binary
 fixtures in the repo, so each test carries exactly the structure it is about
