@@ -299,10 +299,11 @@ export function makeMp4({
   duration = 96000,
   timescale = 48000,
   created = 3800000000,
+  trackCreated = null,
 } = {}) {
   const mvhd = box("mvhd", 0, [0, 0, 0], be32(created), be32(created), be32(timescale), be32(duration), new Uint8Array(80));
   const tkhd = box(
-    "tkhd", 0, [0, 0, 7], be32(created), be32(created), be32(1), be32(0), be32(duration),
+    "tkhd", 0, [0, 0, 7], be32(trackCreated ?? created), be32(trackCreated ?? created), be32(1), be32(0), be32(duration),
     new Uint8Array(52), be32(width * 65536), be32(height * 65536)
   );
   const stsd = box(
@@ -311,7 +312,9 @@ export function makeMp4({
   );
   const trak = box(
     "trak", tkhd,
-    box("mdia", box("hdlr", 0, [0, 0, 0], "\0\0\0\0", handler, new Uint8Array(12)),
+    box("mdia",
+      box("mdhd", 0, [0, 0, 0], be32(trackCreated ?? created), be32(trackCreated ?? created), be32(timescale), be32(duration), be16(0x55c4), be16(0)),
+      box("hdlr", 0, [0, 0, 0], "\0\0\0\0", handler, new Uint8Array(12)),
       box("minf", box("stbl", stsd)))
   );
   const children = [mvhd, trak];

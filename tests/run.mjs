@@ -309,6 +309,30 @@ async function parseVideo(u8, name = "clip.mp4", type = "video/mp4") {
 }
 
 {
+  // tkhd and mdhd each repeat the recording time; ffprobe shows them as the
+  // stream's creation_time, so a strip that only clears mvhd still leaks it
+  const mp4 = F.makeMp4({});
+  const meta = await parseVideo(mp4);
+  const recorded = meta.fields.find((f) => f.label === "Recorded");
+  eq("mp4 times: one Recorded row for every copy", meta.fields.filter((f) => f.label === "Recorded").length, 1);
+  eq("mp4 times: Recorded covers mvhd, tkhd and mdhd", recorded && recorded.edits.length, 3);
+  const result = await call("stripVideoFile(__file, allVideoEdits(__meta))", { __file: asFile(mp4, "clip.mp4", "video/mp4"), __meta: meta });
+  const cleaned = new Uint8Array(await result.blob.arrayBuffer());
+  const stamp = latin1(F.bytes(F.be32(3800000000)));
+  eq("mp4 times: no copy of the timestamp survives a full strip", latin1(cleaned).split(stamp).length - 1, 0);
+
+  // selective: unticking Recorded alone must clear the track copies too
+  const selective = await call("stripVideoFile(__file, __edits)", { __file: asFile(mp4, "clip.mp4", "video/mp4"), __edits: recorded.edits });
+  const after = latin1(new Uint8Array(await selective.blob.arrayBuffer()));
+  eq("mp4 times: selective Recorded leaves only modification times", after.split(stamp).length - 1, 3);
+
+  // a file whose mvhd is already blank still reports its track time
+  const trackOnly = F.makeMp4({ created: 0, trackCreated: 3800000000 });
+  const trackMeta = await parseVideo(trackOnly);
+  check("mp4 times: track-only time is reported", (valueOf(trackMeta, "Recorded") || "").startsWith("2024"), valueOf(trackMeta, "Recorded"));
+}
+
+{
   const mp4 = F.makeMp4({ width: 1920, height: 1080, storedWidth: 1440 });
   const meta = await parseVideo(mp4);
   eq("mp4: anamorphic reported", valueOf(meta, "Frame size"), "1920 x 1080 (stored 1440 x 1080, anamorphic)");

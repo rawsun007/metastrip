@@ -108,6 +108,7 @@ async function parseMp4(file) {
     // safe to pull in whole and walk in memory
     const moovBytes = await readSlice(file, moov.start, moov.end - moov.start);
     walkMoov(moovBytes, moov.start, result);
+    pushTrackTimes(result);
     pushFrameSizeField(result);
   }
   return result;
@@ -153,8 +154,10 @@ function walkMoov(bytes, base, result) {
 
 function walkTrak(bytes, trak, result) {
   for (const box of childBoxes(bytes, trak.absStart - trak.start, trak.dataStart, trak.end)) {
-    if (box.type === "tkhd") readTrackHeader(bytes, box, result);
-    else if (box.type === "mdia") walkMdia(bytes, box, result);
+    if (box.type === "tkhd") {
+      readTrackHeader(bytes, box, result);
+      collectTrackTimes(bytes, box, result);
+    } else if (box.type === "mdia") walkMdia(bytes, box, result);
     else if (box.type === "udta" || box.type === "meta") {
       result.containerEdits.push({ kind: "free", start: box.absStart, end: box.absEnd });
       if (box.type === "udta") walkUdta(bytes, box, result);
@@ -166,6 +169,7 @@ function walkTrak(bytes, trak, result) {
 function walkMdia(bytes, mdia, result) {
   for (const box of childBoxes(bytes, mdia.absStart - mdia.start, mdia.dataStart, mdia.end)) {
     if (box.type === "minf") walkMinf(bytes, box, result);
+    else if (box.type === "mdhd") collectTrackTimes(bytes, box, result);
   }
 }
 
@@ -188,33 +192,74 @@ const CODEC_NAMES = {
   "ac-3": "AC-3 audio", "ec-3": "E-AC-3 audio", sowt: "PCM audio", lpcm: "PCM audio",
 };
 
-function readMovieHeader(bytes, box, result) {
+/* mvhd, tkhd and mdhd all open the same way: version, flags, then creation
+   and modification times, 32-bit in version 0 and 64-bit in version 1. */
+function readBoxTimes(bytes, box) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const p = box.dataStart;
-  const version = bytes[p];
-  const wide = version === 1;
+  const wide = bytes[p] === 1;
+  const width = wide ? 8 : 4;
   const created = wide ? readUint64(view, p + 4) : view.getUint32(p + 4);
   const modified = wide ? readUint64(view, p + 12) : view.getUint32(p + 8);
-  const tsOffset = wide ? p + 20 : p + 12;
-  const timescale = view.getUint32(tsOffset);
-  const duration = wide ? readUint64(view, tsOffset + 4) : view.getUint32(tsOffset + 4);
+  const createdAt = box.absDataStart + 4;
+  const modifiedAt = createdAt + width;
+  return {
+    wide,
+    created,
+    modified,
+    createdEdit: { kind: "zero", start: createdAt, end: createdAt + width },
+    modifiedEdit: { kind: "zero", start: modifiedAt, end: modifiedAt + width },
+  };
+}
 
-  if (created) {
-    result.fields.push({
-      label: "Recorded", value: mp4Date(created), risk: "time",
-      edits: [{ kind: "zero", start: box.absDataStart + 4, end: box.absDataStart + 4 + (wide ? 8 : 4) }],
-    });
+function readMovieHeader(bytes, box, result) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const times = readBoxTimes(bytes, box);
+  const tsOffset = box.dataStart + (times.wide ? 20 : 12);
+  const timescale = view.getUint32(tsOffset);
+  const duration = times.wide ? readUint64(view, tsOffset + 4) : view.getUint32(tsOffset + 4);
+
+  if (times.created) {
+    result.fields.push({ label: "Recorded", value: mp4Date(times.created), risk: "time", edits: [times.createdEdit] });
   }
-  if (modified) {
-    const start = box.absDataStart + (wide ? 12 : 8);
-    result.fields.push({
-      label: "Last modified", value: mp4Date(modified), risk: "time",
-      edits: [{ kind: "zero", start, end: start + (wide ? 8 : 4) }],
-    });
+  if (times.modified) {
+    result.fields.push({ label: "Last modified", value: mp4Date(times.modified), risk: "time", edits: [times.modifiedEdit] });
   }
   if (timescale && duration) {
     result.fields.push({ label: "Duration", value: formatDuration(duration / timescale), risk: "dimensions" });
   }
+}
+
+/* Every track repeats the recording time, twice: once in its tkhd and once
+   in its mdia/mdhd. ffprobe reports those as each stream's creation_time, so
+   clearing only mvhd left the exact moment of recording readable per stream.
+   They are gathered here and folded into the movie's own Recorded and Last
+   modified rows, so one checkbox clears every copy. */
+function collectTrackTimes(bytes, box, result) {
+  const times = readBoxTimes(bytes, box);
+  const into = result.trackTimes || (result.trackTimes = { created: [], modified: [], firstCreated: 0, firstModified: 0 });
+  if (times.created) {
+    into.created.push(times.createdEdit);
+    into.firstCreated = into.firstCreated || times.created;
+  }
+  if (times.modified) {
+    into.modified.push(times.modifiedEdit);
+    into.firstModified = into.firstModified || times.modified;
+  }
+}
+
+function pushTrackTimes(result) {
+  const times = result.trackTimes;
+  delete result.trackTimes;
+  if (!times) return;
+  const fold = (label, edits, first) => {
+    if (!edits.length) return;
+    const field = result.fields.find((f) => f.label === label && f.edits);
+    if (field) field.edits.push(...edits);
+    else result.fields.push({ label, value: mp4Date(first), risk: "time", edits });
+  };
+  fold("Recorded", times.created, times.firstCreated);
+  fold("Last modified", times.modified, times.firstModified);
 }
 
 /* tkhd carries the display size, which is what a player actually shows. It
