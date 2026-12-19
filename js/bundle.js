@@ -997,13 +997,28 @@ async function parsePdfMetadata(file) {
    candidate is read and the values found are merged. */
 function readInfoDictionary(text, result) {
   const seen = new Set();
+  const unreadable = [];
   for (const match of text.matchAll(/\/Info\s+(\d+)\s+(\d+)\s+R/g)) {
     const objectNumber = match[1];
+    const bodies = [...findObjectBodies(text, objectNumber)];
+    // PDF 1.5 writers may pack the dictionary into a compressed object
+    // stream, where it cannot be read or blanked in place. What can be done
+    // is to cut the link: every /Info reference is overwritten with spaces,
+    // so a reader finds no information dictionary at all.
+    if (!bodies.length && OBJECT_STREAM.test(text)) {
+      unreadable.push({ kind: "space", start: match.index, end: match.index + match[0].length });
+    }
     if (seen.has(objectNumber)) continue;
     seen.add(objectNumber);
-    for (const body of findObjectBodies(text, objectNumber)) {
-      readInfoKeys(text, body, result);
-    }
+    for (const body of bodies) readInfoKeys(text, body, result);
+  }
+  if (unreadable.length) {
+    result.fields.push({
+      label: "Document info",
+      value: "compressed inside an object stream, so it cannot be shown; title, author and dates usually live here",
+      risk: "identity",
+      edits: unreadable,
+    });
   }
   // some writers put the dictionary inline in the trailer instead
   if (!result.fields.some((f) => f.label !== "Pages")) {
@@ -1011,6 +1026,8 @@ function readInfoDictionary(text, result) {
     if (inline) readInfoKeys(text, { start: inline.index, end: inline.index + inline[0].length }, result);
   }
 }
+
+const OBJECT_STREAM = /\/Type\s*\/ObjStm/;
 
 function* findObjectBodies(text, objectNumber) {
   const pattern = new RegExp(`(^|[^0-9])${objectNumber}\\s+\\d+\\s+obj`, "g");

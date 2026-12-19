@@ -5,6 +5,8 @@
    one weird structure a test is about (a JUMBF box, a video bolted onto a
    JPEG, an anamorphic track) without hunting for a real-world sample. */
 
+import zlib from "node:zlib";
+
 export function bytes(...parts) {
   const flat = [];
   for (const part of parts) {
@@ -551,6 +553,47 @@ export function appendPdfUpdate(pdf, { info, id = "fedcba9876543210fedcba9876543
     ` /ID [<0123456789abcdef0123456789abcdef> <${id}>] >>\n` +
     `startxref\n${xrefStart}\n%%EOF\n`;
   return bytes(pdf, body + xref + trailer);
+}
+
+/* A PDF 1.5 file the way current writers save it: no classic trailer, an
+   xref stream instead, and the info dictionary compressed inside an object
+   stream where no plain-text search can see it. */
+export function makePdfObjStm({ author = "Roshan Ramani", title = "Quarterly figures" } = {}) {
+  const header = "%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
+  const info = `<< /Title (${title}) /Author (${author}) >>`;
+  const packed = zlib.deflateSync(Buffer.from(`6 0 ${info}`, "latin1"));
+  const plain = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>\nendobj\n",
+    "4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 20 100 Td (hello there) Tj ET\nendstream\nendobj\n",
+  ];
+  let out = bytes(header);
+  const offsets = {};
+  for (const [i, object] of plain.entries()) {
+    offsets[i + 1] = out.length;
+    out = bytes(out, object);
+  }
+  offsets[5] = out.length;
+  out = bytes(out, `5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, packed, "\nendstream\nendobj\n");
+  offsets[7] = out.length;
+  const row = (type, a, b) => [type, ...be32(a), ...be16(b)];
+  const rows = bytes(
+    row(0, 0, 0xffff),
+    ...[1, 2, 3, 4, 5].map((n) => row(1, offsets[n], 0)),
+    row(2, 5, 0),
+    row(1, offsets[7], 0)
+  );
+  const xref = zlib.deflateSync(Buffer.from(rows));
+  out = bytes(
+    out,
+    "7 0 obj\n<< /Type /XRef /Size 8 /W [1 4 2] /Root 1 0 R /Info 6 0 R" +
+      " /ID [<0123456789abcdef0123456789abcdef> <0123456789abcdef0123456789abcdef>]" +
+      ` /Filter /FlateDecode /Length ${xref.length} >>\nstream\n`,
+    xref,
+    `\nendstream\nendobj\nstartxref\n${offsets[7]}\n%%EOF\n`
+  );
+  return out;
 }
 
 function toHex(text) {

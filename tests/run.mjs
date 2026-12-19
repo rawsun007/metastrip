@@ -606,6 +606,22 @@ async function parsePdf(u8, name = "doc.pdf") {
 }
 
 {
+  // PDF 1.5+: the info dictionary sits compressed in an /ObjStm, referenced
+  // only from the xref stream. It cannot be read, but the link can be cut.
+  const pdf = F.makePdfObjStm();
+  const meta = await parsePdf(pdf);
+  const info = meta.fields.find((f) => f.label === "Document info");
+  check("pdf objstm: compressed info reported", !!info, labels(meta).join(","));
+  const result = await call("stripPdfFile(__file, allPdfEdits(__meta))", { __file: asFile(pdf, "doc.pdf", "application/pdf"), __meta: meta });
+  const cleaned = new Uint8Array(await result.blob.arrayBuffer());
+  eq("pdf objstm: size unchanged", cleaned.length, pdf.length);
+  const text = latin1(cleaned);
+  check("pdf objstm: /Info link removed", !/\/Info\s+\d+\s+\d+\s+R/.test(text));
+  check("pdf objstm: xref stream still names its root", text.includes("/Root 1 0 R"));
+  eq("pdf objstm: cleaned file reports nothing more", valueOf(await parsePdf(cleaned), "Document info"), undefined);
+}
+
+{
   // UTF-16 and hex-encoded strings are the normal case for non-ASCII titles
   const pdf = F.makePdf({ hexTitle: true, title: "Björk résumé" });
   const meta = await parsePdf(pdf);
