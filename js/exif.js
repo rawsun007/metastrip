@@ -130,19 +130,31 @@ function isHeic(b) {
 
 /* HEIC embeds its EXIF as a verbatim TIFF blob behind an "Exif\0\0"
    signature, so a signature scan plus the shared TIFF parser reads it
-   without touching the ISO-BMFF box tree. */
+   without touching the ISO-BMFF box tree.
+
+   The signature alone is not enough. Every Apple HEIC declares its Exif item
+   in meta/iinf/infe first, and that entry reads "Exif", then the empty item
+   name's \0, then the next box's size, which starts \0 for any small box. So
+   the first "Exif\0\0" in the file is usually a header, not the payload, and
+   only a match followed by a real TIFF byte order mark is the data. */
 function parseHeic(bytes) {
   const result = { fields: [], gps: null, format: "heic" };
-  const limit = bytes.length - 6;
+  const limit = bytes.length - 10;
   for (let i = 0; i < limit; i++) {
     if (bytes[i] === 0x45 && bytes[i + 1] === 0x78 && bytes[i + 2] === 0x69 &&
-        bytes[i + 3] === 0x66 && bytes[i + 4] === 0 && bytes[i + 5] === 0) {
+        bytes[i + 3] === 0x66 && bytes[i + 4] === 0 && bytes[i + 5] === 0 &&
+        isTiffHeaderAt(bytes, i + 6)) {
       parseTiff(bytes, i + 6, result, null);
       break;
     }
   }
   readHeicC2pa(bytes, result);
   return result;
+}
+
+function isTiffHeaderAt(bytes, at) {
+  const is = (magic) => magic.every((b, i) => bytes[at + i] === b);
+  return is(TIFF_MAGIC_LE) || is(TIFF_MAGIC_BE);
 }
 
 /* HEIF keeps Content Credentials in a uuid box stamped with the C2PA

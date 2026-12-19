@@ -241,6 +241,31 @@ const exifBlob = F.makeTiff({
   eq("selective: size unchanged", result.bytes.length, jpeg.length);
 }
 
+/* ---------------- HEIC ---------------- */
+
+{
+  // Laid out the way macOS and iOS write it: meta/iinf/infe names the Exif
+  // item first, and "Exif" + the empty name's \0 + the next box size's high
+  // byte reads as "Exif\0\0" well before the real payload.
+  const gpsTiff = F.makeTiff({ ifd0: [[0x010f, 2, "Apple"], [0x0110, 2, "iPhone 15 Pro"]], gps: F.GPS_SURAT, bigEndian: true });
+  const infe = F.box("infe", 2, [0, 0, 0], F.be16(2), F.be16(0), "Exif", 0);
+  const iinf = F.box("iinf", 0, [0, 0, 0], F.be16(1), infe);
+  const meta = F.box("meta", 0, [0, 0, 0], F.box("hdlr", 0, [0, 0, 0], F.be32(0), "pict", new Uint8Array(13)), iinf);
+  const heic = F.bytes(
+    F.box("ftyp", "heic", F.be32(0), "mif1heic"),
+    meta,
+    F.box("mdat", F.be32(6), "Exif", 0, 0, gpsTiff, new Uint8Array(32))
+  );
+  const header = F.bytes("Exif", 0, 0);
+  const first = latin1(heic).indexOf(latin1(header));
+  check("heic: fixture has an infe decoy first", first > 0 && first < latin1(heic).indexOf("mdat"), String(first));
+
+  const parsed = parse(heic);
+  eq("heic: format", parsed.format, "heic");
+  eq("heic: model read past the infe header", valueOf(parsed, "Camera model"), "iPhone 15 Pro");
+  check("heic: gps read past the infe header", parsed.gps && Math.abs(parsed.gps.lat - 21.167) < 0.001, JSON.stringify(parsed.gps));
+}
+
 /* ---------------- MP4 ---------------- */
 
 const asFile = (u8, name, type) => new File([u8], name, { type });
