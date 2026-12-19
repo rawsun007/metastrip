@@ -34,7 +34,7 @@
     "url": "https://metastrip.vercel.app/blog/what-your-other-files-hide",
     "image": "https://metastrip.vercel.app/assets/og.jpg",
     "datePublished": "2026-08-21",
-    "dateModified": "2026-08-21",
+    "dateModified": "2026-12-19",
     "author": {
         "@type": "Person",
         "name": "Roshan Ramani",
@@ -91,6 +91,8 @@
     <p>Every PDF has a document information dictionary: Title, Author, Subject, Keywords, Creator, Producer, and both timestamps. Author is often your operating system account name, which is often your full name. Creator names the application you actually wrote it in, which quietly tells the recipient whether that professionally prepared report came out of Word, Canva or a phone scanner. Then there is usually an XMP packet carrying the same information again in XML, and often more of it.</p>
 
     <p>PDFs also carry a file identifier in the trailer, a pair of hashes meant to stay stable across saves so a viewer can tell two files are versions of one document. Which means it also links two files you did not want linked: send a quote to one client and a near-identical quote to another, and the shared identifier says they came from the same original.</p>
+
+    <p>And a PDF that has been saved more than once usually remembers every version. Editors save quickly by appending the changed parts to the end of the file instead of rewriting it, so the old title, the old author and the old identifier all stay inside, below the new ones. Newer files may also pack the information dictionary into a compressed section where a plain search never finds it. A cleaner that only clears the first copy it finds leaves the one a PDF reader actually shows.</p>
 
     <h2>A voice memo is an MP4 wearing a different extension</h2>
 
