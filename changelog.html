@@ -73,6 +73,7 @@
           <li><strong>Stripping only the GPS from a WebM no longer breaks it.</strong> That edit wrote an MP4 structure into a Matroska file. A full strip hid the problem; the selective one did not.</li>
           <li><strong>PDFs saved more than once are fully cleaned.</strong> Each save adds a new copy of the title and author, and an unchanged value was only cleared in the oldest copy, which is not the one readers show. Both halves of every file identifier are cleared now, not just the first. When the title and author are packed into a compressed section that can't be edited in place, the link to it is removed, so no reader can find them.</li>
           <li><strong>The redaction receipt shows two different hashes.</strong> It hashed the redacted picture as both the before and the after.</li>
+          <li><strong>MetaStrip now has a license: MIT.</strong> The site has always called itself open source, but the repository had no license file, and without one nobody is actually allowed to reuse the code. The libraries in <code>vendor/</code> keep their own licenses.</li>
         </ul>
       </section>
 
