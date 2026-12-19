@@ -2805,10 +2805,12 @@ function utf8Slice(bytes, start, end) {
 }
 
 /* ISO 6709: "+21.1702+072.8311+012.000/" — the exact shape iPhones and most
-   Android cameras write into ©xyz. */
-function readIso6709Field(text, box, result) {
+   Android cameras write into ©xyz. Matroska tags carry the same string, so
+   the caller says how to blank it: a "free" box in MP4, a Void element in
+   EBML. Writing an MP4 box into a WebM corrupts it. */
+function readIso6709Field(text, box, result, kind = "free") {
   const coords = parseIso6709(text);
-  const edits = [{ kind: "free", start: box.absStart, end: box.absEnd }];
+  const edits = [{ kind, start: box.absStart, end: box.absEnd }];
   if (!coords) {
     if (text) {
       pushVideoField(result, { label: "GPS location", value: text, risk: "location", edits });
@@ -3073,7 +3075,7 @@ async function readWebmTags(file, tags, result) {
       if (/^duration$/i.test(name)) continue;
       const edits = [{ kind: "void", start: simple.start, end: simple.end }];
       if (/^(LOCATION|GPS.*|GEO.*)$/i.test(name)) {
-        readIso6709Field(value, { absStart: simple.start, absEnd: simple.end }, result);
+        readIso6709Field(value, { absStart: simple.start, absEnd: simple.end }, result, "void");
         continue;
       }
       pushVideoField(result, {

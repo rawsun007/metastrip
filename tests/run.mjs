@@ -361,6 +361,22 @@ async function parseVideo(u8, name = "clip.mp4", type = "video/mp4") {
   eq("webm: frame size kept", valueOf(after, "Frame size"), "1280 x 720");
 }
 
+{
+  // selective: strip only the GPS tag and keep the rest. A full strip voids
+  // the whole Tags element and hid this, but on its own the GPS edit has to
+  // be a Matroska Void, not an MP4 free box, or the EBML stream breaks.
+  const webm = F.makeWebm({ tags: [["DEVICE", "Pixel 8"], ["LOCATION", "+21.1702+072.8311/"]] });
+  const meta = await parseVideo(webm, "clip.webm", "video/webm");
+  check("webm selective: gps edits are void", meta.gps && meta.gps.edits.every((e) => e.kind === "void"), JSON.stringify(meta.gps && meta.gps.edits));
+  const result = await call("stripVideoFile(__file, __edits)", { __file: asFile(webm, "clip.webm", "video/webm"), __edits: meta.gps.edits });
+  const cleaned = new Uint8Array(await result.blob.arrayBuffer());
+  check("webm selective: no MP4 free box written", !latin1(cleaned).includes("free"));
+  const after = await parseVideo(cleaned, "clip.webm", "video/webm");
+  eq("webm selective: gps gone", after.gps, null);
+  eq("webm selective: device kept", valueOf(after, "Device"), "Pixel 8");
+  eq("webm selective: frame size still parses", valueOf(after, "Frame size"), "1280 x 720");
+}
+
 /* ---------------- C2PA Content Credentials ---------------- */
 
 {
