@@ -576,6 +576,23 @@ async function parsePdf(u8, name = "doc.pdf") {
 }
 
 {
+  // saved twice with the same title and author: the second /Info object is
+  // the one pdfinfo reads, so the unchanged values must be cleared there too
+  const base = F.makePdf({ xmp: false });
+  const pdf = F.appendPdfUpdate(base, {
+    info: "/Title (Quarterly figures) /Author (Roshan Ramani) /ModDate (D:20260901120000+00'00')",
+  });
+  const meta = await parsePdf(pdf);
+  eq("pdf incremental: author listed once", meta.fields.filter((f) => f.label === "Author").length, 1);
+  eq("pdf incremental: author has an edit per copy", meta.fields.find((f) => f.label === "Author").edits.length, 2);
+  const result = await call("stripPdfFile(__file, allPdfEdits(__meta))", { __file: asFile(pdf, "doc.pdf", "application/pdf"), __meta: meta });
+  const text = latin1(new Uint8Array(await result.blob.arrayBuffer()));
+  check("pdf incremental: no copy of the author survives", !text.includes("Roshan Ramani"));
+  check("pdf incremental: no copy of the title survives", !text.includes("Quarterly figures"));
+  check("pdf incremental: newer ModDate cleared", !text.includes("20260901120000"));
+}
+
+{
   // UTF-16 and hex-encoded strings are the normal case for non-ASCII titles
   const pdf = F.makePdf({ hexTitle: true, title: "Björk résumé" });
   const meta = await parsePdf(pdf);

@@ -1035,13 +1035,22 @@ function readInfoKeys(text, body, result) {
     const raw = text.slice(valueStart, span);
     const value = match[2] === "(" ? decodePdfString(raw) : decodePdfHexString(raw);
     if (!value) continue;
-    if (result.fields.some((f) => f.label === info.label && f.value === value)) continue;
+    const edit = { kind: match[2] === "(" ? "space" : "hexZero", start: valueStart, end: span };
+    // An incrementally saved file holds one copy of the dictionary per save,
+    // and the newest is the one readers show. When a value did not change
+    // between saves the row is not repeated, but every copy is still cleared.
+    const shown = value.length > 160 ? value.slice(0, 160) + "…" : value;
+    const same = result.fields.find((f) => f.label === info.label && f.value === shown && f.edits);
+    if (same) {
+      same.edits.push(edit);
+      continue;
+    }
 
     result.fields.push({
       label: info.label,
-      value: value.length > 160 ? value.slice(0, 160) + "…" : value,
+      value: shown,
       risk: info.risk,
-      edits: [{ kind: match[2] === "(" ? "space" : "hexZero", start: valueStart, end: span }],
+      edits: [edit],
     });
   }
 }

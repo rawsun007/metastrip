@@ -530,6 +530,29 @@ export function makePdf({
   return bytes(header + body + xref + trailer);
 }
 
+/* What a PDF editor writes on "save": the original bytes untouched, then the
+   changed objects, a new xref section and a trailer pointing back with /Prev.
+   Readers take the newest copy of each object. */
+export function appendPdfUpdate(pdf, { info, id = "fedcba9876543210fedcba9876543210", extra = "", trailerExtra = "" }) {
+  const text = String.fromCharCode(...pdf);
+  const prev = Number(/startxref\n(\d+)/.exec(text.slice(text.lastIndexOf("startxref")))[1]);
+  let body = "";
+  const offsets = [];
+  if (info) {
+    offsets.push([5, pdf.length + body.length]);
+    body += `5 0 obj\n<< ${info} >>\nendobj\n`;
+  }
+  body += extra;
+  const xrefStart = pdf.length + body.length;
+  let xref = "xref\n0 1\n0000000000 65535 f \n";
+  for (const [n, offset] of offsets) xref += `${n} 1\n${String(offset).padStart(10, "0")} 00000 n \n`;
+  const trailer =
+    `trailer\n<< /Size 7 /Root 1 0 R /Info 5 0 R /Prev ${prev}${trailerExtra}` +
+    ` /ID [<0123456789abcdef0123456789abcdef> <${id}>] >>\n` +
+    `startxref\n${xrefStart}\n%%EOF\n`;
+  return bytes(pdf, body + xref + trailer);
+}
+
 function toHex(text) {
   let out = "";
   for (const c of text) out += c.charCodeAt(0).toString(16).padStart(2, "0");
