@@ -100,3 +100,20 @@ node tests/run.mjs # fails if the bundle is stale
 The bundle is committed so the site works on any static server with no build
 step. The test compares it against its sources, so a forgotten rebuild is a red
 test rather than a bug in production.
+
+## The Content-Security-Policy, and why HEIC needs two odd entries
+
+The policy lives in `vercel.json`, so it only exists on Vercel: `python3 -m
+http.server` sends no CSP, and anything it breaks looks fine locally. Two
+entries are there for `vendor/heic2any.min.js`, which decodes HEIC in a worker
+it builds from a blob URL:
+
+- `worker-src 'self' blob:` lets that worker start at all.
+- `script-src ... 'unsafe-eval'` is needed because a blob worker inherits the
+  page's policy, and libheif's Emscripten glue builds functions with
+  `new Function` while it starts up.
+
+Take either one out and a HEIC preview hangs and "Strip & download" stays on
+"Stripping…" forever, with nothing in the network tab to explain it. To check a
+policy change before deploying, serve the site with the header set and load a
+HEIC; `sips -s format heic photo.jpg --out photo.heic` makes one on a Mac.
