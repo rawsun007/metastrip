@@ -5380,7 +5380,10 @@ async function openRedactor(file, card) {
     if (typeof recordCleaned === "function") {
       const after = await readMetadata(new File([blob], name, { type }));
       const before = card && card._msMeta ? card._msMeta : { fields: [], gps: null };
-      const entry = await recordCleaned(new File([blob], name, { type }), before, after, blob);
+      // the "before" side is the original file, under the name the download
+      // got, so the receipt's two hashes describe the change that was made
+      const original = new File([file], name, { type: file.type });
+      const entry = await recordCleaned(original, before, after, blob);
       entry.removed = [...entry.removed, `${boxes.length} redacted area${boxes.length === 1 ? "" : "s"}`];
       if (typeof renderReceipt === "function") renderReceipt();
     }
