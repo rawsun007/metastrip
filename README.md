@@ -98,3 +98,8 @@ it depends on.
 ## Built by
 
 [Roshan Ramani](https://github.com/rawsun007)
+
+## License
+
+[MIT](LICENSE). The third-party libraries in `vendor/` (heic2any, JSZip and
+Leaflet) are not covered by it and keep their own licenses.
